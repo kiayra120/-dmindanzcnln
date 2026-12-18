@@ -13,11 +13,6 @@ jobs:
     name: Build Danzclean Admin APK
     runs-on: ubuntu-latest
 
-    env:
-      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-      MAIN_FIREBASE_APP_ID: ${{ vars.MAIN_FIREBASE_APP_ID }}
-      ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,7 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -138,39 +132,11 @@ jobs:
           echo "AUTH_FIREBASE_APP_ID=$AUTH_APP_ID" >> "$GITHUB_ENV"
           echo "AUTH Firebase App ID berhasil dibaca dari google-services.json."
 
-      - name: Validate main Firebase App ID
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [[ -z "$MAIN_FIREBASE_APP_ID" ]]; then
-            echo "ERROR: GitHub Repository Variable MAIN_FIREBASE_APP_ID belum diisi."
-            exit 1
-          fi
-
-          if [[ ! "$MAIN_FIREBASE_APP_ID" =~ ^1:254872462958:android:[A-Za-z0-9]+$ ]]; then
-            echo "ERROR: MAIN_FIREBASE_APP_ID bukan Android App ID dari project danzzclean."
-            echo "Gunakan mobilesdk_app_id untuk package id.danzclean.admin dari project danzzclean."
-            exit 1
-          fi
-
-          echo "MAIN Firebase App ID valid."
-
       - name: Restore cached debug keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: danzclean-admin-debug-keystore-v1
-
-      - name: Restore debug keystore from GitHub Secret (optional)
-        if: ${{ env.ANDROID_DEBUG_KEYSTORE_BASE64 != '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.android"
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" \
-            | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
 
       - name: Generate debug keystore if missing
         shell: bash
