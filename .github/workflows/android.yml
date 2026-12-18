@@ -41,6 +41,30 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Find Android project
+        shell: bash
+        run: |
+          PROJECT_FILE=$(find . -maxdepth 4 -type f \
+            -name "settings.gradle.kts" \
+            -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            PROJECT_FILE=$(find . -maxdepth 4 -type f \
+              -name "settings.gradle" \
+              -print -quit)
+          fi
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Gradle project tidak ditemukan!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          PROJECT_DIR=${PROJECT_DIR#./}
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project ditemukan: $PROJECT_DIR"
+
       - name: Restore debug signing key
         if: ${{ env.ANDROID_DEBUG_KEYSTORE_BASE64 != '' }}
         run: |
@@ -54,12 +78,14 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Build APK
-        run: gradle :app:assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: danzclean-admin-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
