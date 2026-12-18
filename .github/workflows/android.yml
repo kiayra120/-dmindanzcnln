@@ -1,5 +1,5 @@
 
-name: Android CI - Build APK
+name: Danzclean Admin APK Builder
 
 on:
   push:
@@ -11,68 +11,67 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build APK
     runs-on: ubuntu-latest
 
     env:
       GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
       AUTH_FIREBASE_APP_ID: ${{ vars.AUTH_FIREBASE_APP_ID }}
       MAIN_FIREBASE_APP_ID: ${{ vars.MAIN_FIREBASE_APP_ID }}
-      ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
 
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
-      - name: Install Android SDK packages
+      - name: Install SDK
         run: |
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Find Android project
-        shell: bash
+      - name: Extract ZIP source
         run: |
-          PROJECT_FILE=$(find . -maxdepth 4 -type f \
-            -name "settings.gradle.kts" \
-            -print -quit)
+          mkdir -p source
 
-          if [ -z "$PROJECT_FILE" ]; then
-            PROJECT_FILE=$(find . -maxdepth 4 -type f \
-              -name "settings.gradle" \
-              -print -quit)
-          fi
+          ZIP=$(find . -maxdepth 1 -type f \
+            -iname "*.zip" | head -n 1)
 
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: Gradle project tidak ditemukan!"
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: File ZIP tidak ditemukan!"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          PROJECT_DIR=${PROJECT_DIR#./}
+          echo "Extracting: $ZIP"
+          unzip -q "$ZIP" -d source
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project ditemukan: $PROJECT_DIR"
-
-      - name: Restore debug signing key
-        if: ${{ env.ANDROID_DEBUG_KEYSTORE_BASE64 != '' }}
+      - name: Find Android project
         run: |
-          mkdir -p "$HOME/.android"
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
+          PROJECT=$(find source -type f \
+            \( -name "settings.gradle.kts" \
+            -o -name "settings.gradle" \) \
+            -print -quit)
 
-      - name: Set up Gradle
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Gradle project tidak ditemukan dalam ZIP!"
+            find source -maxdepth 4 -type f
+            exit 1
+          fi
+
+          DIR=$(dirname "$PROJECT")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+
+          echo "Project ditemukan: $DIR"
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
@@ -85,7 +84,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: danzclean-admin-debug-apk
+          name: Danzclean-Admin-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
