@@ -1,25 +1,25 @@
+
 name: Android CI - Build APK
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-env:
-  GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-  AUTH_FIREBASE_APP_ID: ${{ vars.AUTH_FIREBASE_APP_ID }}
-  MAIN_FIREBASE_APP_ID: ${{ vars.MAIN_FIREBASE_APP_ID }}
-  ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
-
 jobs:
   build:
     name: Build debug APK
     runs-on: ubuntu-latest
+
+    env:
+      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      AUTH_FIREBASE_APP_ID: ${{ vars.AUTH_FIREBASE_APP_ID }}
+      MAIN_FIREBASE_APP_ID: ${{ vars.MAIN_FIREBASE_APP_ID }}
+      ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -30,21 +30,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses || true
 
-      - name: Install Android 35 SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-      - name: Restore a stable debug signing key (optional)
+      - name: Restore debug signing key
         if: ${{ env.ANDROID_DEBUG_KEYSTORE_BASE64 != '' }}
-        shell: bash
         run: |
           mkdir -p "$HOME/.android"
           printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
 
-      - name: Set up Gradle 8.10.2
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
@@ -52,7 +54,7 @@ jobs:
       - name: Build APK
         run: gradle :app:assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: danzclean-admin-debug-apk
