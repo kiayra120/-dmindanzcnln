@@ -1,0 +1,59 @@
+name: Build Danzclean Admin APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan sumber project
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            ZIP=$(ls ./*.zip 2>/dev/null | head -n 1 || true)
+            if [ -z "$ZIP" ]; then
+              echo "Tidak menemukan settings.gradle.kts maupun file ZIP project di root repo." >&2
+              exit 1
+            fi
+            mkdir -p _src
+            unzip -q -o "$ZIP" -d _src
+            FOUND=$(find _src -name settings.gradle.kts | head -n 1)
+            if [ -z "$FOUND" ]; then
+              echo "settings.gradle.kts tidak ada di dalam ZIP." >&2
+              exit 1
+            fi
+            echo "PROJECT_DIR=$(dirname "$FOUND")" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Beri nama APK
+        run: |
+          mkdir -p dist
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/release" -name '*.apk' | head -n 1)
+          cp "$APK" dist/Danzclean-Admin.apk
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Danzclean-Admin-APK
+          path: dist/Danzclean-Admin.apk
+          if-no-files-found: error
