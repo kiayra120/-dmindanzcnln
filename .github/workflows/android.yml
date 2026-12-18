@@ -38,7 +38,7 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Locate project or extract source ZIP
+      - name: Locate project or extract uploaded ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -54,35 +54,29 @@ jobs:
           PROJECT_FILE="$(find_gradle_root "$GITHUB_WORKSPACE")"
 
           if [[ -z "$PROJECT_FILE" ]]; then
-            ZIP_FILE="$GITHUB_WORKSPACE/danzclean-admin-login-fixed.zip"
+            mapfile -t ZIP_FILES < <(
+              find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname '*.zip' -print | sort
+            )
 
-            if [[ ! -f "$ZIP_FILE" ]]; then
-              mapfile -t ZIP_FILES < <(
-                find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname '*.zip' -print | sort
-              )
+            if [[ ${#ZIP_FILES[@]} -eq 0 ]]; then
+              echo "ERROR: Upload satu ZIP source Danzclean Admin ke root repository."
+              exit 1
+            fi
 
-              if [[ ${#ZIP_FILES[@]} -eq 0 ]]; then
-                echo "ERROR: Source ZIP tidak ditemukan. Upload danzclean-admin-login-fixed.zip ke root repository."
-                exit 1
-              fi
-
-              if [[ ${#ZIP_FILES[@]} -gt 1 ]]; then
-                echo "ERROR: Ditemukan lebih dari satu ZIP di root repository. Sisakan hanya ZIP source Admin yang benar."
-                printf '%s\n' "${ZIP_FILES[@]}"
-                exit 1
-              fi
-
-              ZIP_FILE="${ZIP_FILES[0]}"
+            if [[ ${#ZIP_FILES[@]} -gt 1 ]]; then
+              echo "ERROR: Terlalu banyak ZIP. Sisakan hanya satu ZIP source Admin."
+              printf '%s\n' "${ZIP_FILES[@]}"
+              exit 1
             fi
 
             mkdir -p "$GITHUB_WORKSPACE/source"
-            echo "Extracting source: $ZIP_FILE"
-            unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/source"
+            echo "Extracting: ${ZIP_FILES[0]}"
+            unzip -q "${ZIP_FILES[0]}" -d "$GITHUB_WORKSPACE/source"
             PROJECT_FILE="$(find_gradle_root "$GITHUB_WORKSPACE/source")"
           fi
 
           if [[ -z "$PROJECT_FILE" ]]; then
-            echo "ERROR: settings.gradle(.kts) tidak ditemukan. Periksa isi ZIP source Admin."
+            echo "ERROR: settings.gradle(.kts) tidak ditemukan di source ZIP."
             exit 1
           fi
 
@@ -98,39 +92,13 @@ jobs:
             exit 1
           fi
 
+          if [[ ! -f "$PROJECT_DIR/app/src/main/java/id/danzclean/admin/data/AdminFirebaseConfig.kt" ]]; then
+            echo "ERROR: Source Admin REST Firebase tidak ditemukan. ZIP bukan source Admin versi terbaru."
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Gradle project ditemukan: $PROJECT_DIR"
-
-      - name: Read Admin Firebase App ID from google-services.json
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          CONFIG="$PROJECT_DIR/app/google-services.json"
-          if [[ ! -f "$CONFIG" ]]; then
-            echo "ERROR: app/google-services.json tidak ditemukan di source Admin."
-            exit 1
-          fi
-
-          AUTH_APP_ID="$(jq -r '
-            .client[]
-            | select(.client_info.android_client_info.package_name == "id.danzclean.admin")
-            | .client_info.mobilesdk_app_id
-          ' "$CONFIG" | head -n 1)"
-
-          if [[ -z "$AUTH_APP_ID" || "$AUTH_APP_ID" == "null" ]]; then
-            echo "ERROR: google-services.json tidak memiliki Android app id.danzclean.admin."
-            exit 1
-          fi
-
-          if [[ ! "$AUTH_APP_ID" =~ ^1:450022321477:android:[A-Za-z0-9]+$ ]]; then
-            echo "ERROR: AUTH_FIREBASE_APP_ID bukan dari project danzclean-auth."
-            echo "Pastikan google-services.json Admin berasal dari project danzclean-auth."
-            exit 1
-          fi
-
-          echo "AUTH_FIREBASE_APP_ID=$AUTH_APP_ID" >> "$GITHUB_ENV"
-          echo "AUTH Firebase App ID berhasil dibaca dari google-services.json."
 
       - name: Restore cached debug keystore
         uses: actions/cache@v4
@@ -153,16 +121,16 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -noprompt
           fi
 
           chmod 600 "$HOME/.android/debug.keystore"
 
-      - name: Print Android debug SHA-1 and SHA-256
+      - name: Print Android Admin debug SHA-1 and SHA-256
         shell: bash
         run: |
           set -euo pipefail
-
           DETAILS="$(keytool -list -v \
             -keystore "$HOME/.android/debug.keystore" \
             -alias androiddebugkey \
@@ -172,13 +140,13 @@ jobs:
           SHA256="$(printf '%s\n' "$DETAILS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)"
 
           if [[ -z "$SHA1" ]]; then
-            echo "ERROR: SHA-1 debug keystore tidak terbaca."
+            echo "ERROR: Tidak bisa membaca SHA-1 debug keystore."
             exit 1
           fi
 
           echo "ANDROID ADMIN DEBUG SHA-1: $SHA1"
           echo "ANDROID ADMIN DEBUG SHA-256: $SHA256"
-          echo "Pastikan SHA-1 ini terdaftar pada Android app id.danzclean.admin di Firebase project danzclean-auth."
+          echo "Pastikan SHA-1 ini terdaftar pada Android app id.danzclean.admin di Firebase danzclean-auth."
 
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v6
